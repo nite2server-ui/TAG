@@ -1,10 +1,10 @@
 -- Schema oficial do banco Turso (libSQL) — Projeto TAG (ETE Deputado Afonso Ferraz / NITE²)
 -- Privacidade (LGPD): alunos possuem apenas tag_uid (sem nome, iniciais ou dados pessoais).
 
--- 1. Administradores (ADMIN_PRINCIPAL e ADMIN com fluxo de aprovação)
+-- 1. Administradores (ADMIN_PRINCIPAL e ADMIN com e-mail, apelido e fluxo de aprovação)
 CREATE TABLE IF NOT EXISTS administradores (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  nome_completo TEXT NOT NULL,
+  email TEXT NOT NULL COLLATE NOCASE UNIQUE,
   apelido TEXT NOT NULL COLLATE NOCASE UNIQUE,
   senha_hash TEXT NOT NULL,
   papel TEXT NOT NULL DEFAULT 'ADMIN'

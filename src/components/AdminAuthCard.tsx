@@ -5,13 +5,16 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+type AuthMode = "login" | "register" | "forgot";
+
 export function AdminAuthCard() {
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<AuthMode>("login");
 
+  const [loginIdentifier, setLoginIdentifier] = useState("");
+  const [email, setEmail] = useState("");
   const [apelido, setApelido] = useState("");
   const [senha, setSenha] = useState("");
-  const [nomeCompleto, setNomeCompleto] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +30,7 @@ export function AdminAuthCard() {
       const response = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apelido, senha }),
+        body: JSON.stringify({ login: loginIdentifier, senha }),
       });
 
       const payload = (await response.json()) as { error?: string };
@@ -57,7 +60,7 @@ export function AdminAuthCard() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          nome_completo: nomeCompleto,
+          email,
           apelido,
           senha,
         }),
@@ -77,7 +80,7 @@ export function AdminAuthCard() {
         payload.message ??
           "Solicitação enviada. Aguarde a aprovação do administrador principal.",
       );
-      setNomeCompleto("");
+      setEmail("");
       setApelido("");
       setSenha("");
       setMode("login");
@@ -88,7 +91,51 @@ export function AdminAuthCard() {
     }
   }
 
-  function switchMode(nextMode: "login" | "register") {
+  async function handleForgotPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleaned = email.trim();
+    if (!cleaned) {
+      setError("Informe seu e-mail cadastrado.");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    try {
+      const response = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleaned }),
+      });
+
+      const payload = (await response.json()) as {
+        message?: string;
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setError(
+          payload.error ?? "Não foi possível processar sua solicitação.",
+        );
+        return;
+      }
+
+      setSuccessMessage(
+        payload.message ??
+          "Se o e-mail estiver cadastrado, enviaremos um link de redefinição.",
+      );
+      setEmail("");
+      setMode("login");
+    } catch {
+      setError("Erro de conexão ao enviar solicitação. Tente novamente.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function switchMode(nextMode: AuthMode) {
     setMode(nextMode);
     setError(null);
     setSuccessMessage(null);
@@ -119,28 +166,37 @@ export function AdminAuthCard() {
                 htmlFor="admin-login"
                 className="mb-2 block text-base font-bold text-white"
               >
-                Login
+                E-mail ou Apelido
               </label>
               <input
                 id="admin-login"
-                name="apelido"
+                name="login"
                 type="text"
                 autoComplete="username"
                 required
-                placeholder="Seu apelido"
-                value={apelido}
-                onChange={(e) => setApelido(e.target.value)}
+                placeholder="seu.email@escola.com ou apelido"
+                value={loginIdentifier}
+                onChange={(e) => setLoginIdentifier(e.target.value)}
                 className="w-full rounded-xl bg-white px-4 py-3.5 text-base font-medium text-zinc-900 placeholder:text-zinc-400 focus:outline-2 focus:outline-offset-2 focus:outline-[#ffd000]"
               />
             </div>
 
             <div>
-              <label
-                htmlFor="admin-senha"
-                className="mb-2 block text-base font-bold text-white"
-              >
-                Senha
-              </label>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="admin-senha"
+                  className="block text-base font-bold text-white"
+                >
+                  Senha
+                </label>
+                <button
+                  type="button"
+                  onClick={() => switchMode("forgot")}
+                  className="cursor-pointer text-xs font-semibold text-white/95 underline-offset-4 hover:underline"
+                >
+                  Esqueci minha senha
+                </button>
+              </div>
               <input
                 id="admin-senha"
                 name="senha"
@@ -197,6 +253,70 @@ export function AdminAuthCard() {
               </button>
             </div>
           </form>
+        ) : mode === "forgot" ? (
+          <form onSubmit={handleForgotPassword} className="space-y-5">
+            <div className="space-y-1 text-center">
+              <p className="text-lg font-bold text-white">Recuperar Senha</p>
+              <p className="text-sm text-green-50">
+                Informe seu e-mail cadastrado para receber o link de
+                redefinição.
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="forgot-email"
+                className="mb-2 block text-base font-bold text-white"
+              >
+                E-mail
+              </label>
+              <input
+                id="forgot-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                placeholder="seu.email@escola.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full rounded-xl bg-white px-4 py-3.5 text-base font-medium text-zinc-900 placeholder:text-zinc-400 focus:outline-2 focus:outline-offset-2 focus:outline-[#ffd000]"
+              />
+            </div>
+
+            {error ? (
+              <p
+                role="alert"
+                className="rounded-xl bg-black/30 px-4 py-2.5 text-sm font-medium text-amber-100"
+              >
+                {error}
+              </p>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#ffd000] px-6 py-3.5 text-lg font-bold text-zinc-950 shadow-sm transition-all hover:bg-[#ffda33] disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  enviando...
+                </>
+              ) : (
+                "enviar link de redefinição"
+              )}
+            </button>
+
+            <div className="pt-1 text-center">
+              <button
+                type="button"
+                onClick={() => switchMode("login")}
+                className="cursor-pointer text-sm font-medium text-white/95 underline-offset-4 hover:underline"
+              >
+                Voltar ao login
+              </button>
+            </div>
+          </form>
         ) : (
           <form onSubmit={handleRegister} className="space-y-4">
             <p className="text-center text-base font-medium text-green-50">
@@ -205,20 +325,20 @@ export function AdminAuthCard() {
 
             <div>
               <label
-                htmlFor="cad-nome"
+                htmlFor="cad-email"
                 className="mb-1.5 block text-base font-bold text-white"
               >
-                Nome completo
+                E-mail
               </label>
               <input
-                id="cad-nome"
-                name="nome_completo"
-                type="text"
-                autoComplete="name"
+                id="cad-email"
+                name="email"
+                type="email"
+                autoComplete="email"
                 required
-                placeholder="Ex.: Maria Silva"
-                value={nomeCompleto}
-                onChange={(e) => setNomeCompleto(e.target.value)}
+                placeholder="Ex.: maria@escola.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 className="w-full rounded-xl bg-white px-4 py-3 text-base font-medium text-zinc-900 placeholder:text-zinc-400 focus:outline-2 focus:outline-offset-2 focus:outline-[#ffd000]"
               />
             </div>

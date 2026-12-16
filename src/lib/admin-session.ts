@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import {
+  computePasswordFingerprint,
   getAdminSessionFromCookies,
   getAdminSessionFromRequest,
   type AdminRole,
@@ -17,7 +18,7 @@ async function verifyActiveAdminInDb(
 
   const result = await db.execute({
     sql: `
-      SELECT id, nome_completo, apelido, papel, status, ativo
+      SELECT id, email, apelido, papel, status, ativo, senha_hash
       FROM administradores
       WHERE id = ?
       LIMIT 1
@@ -30,9 +31,14 @@ async function verifyActiveAdminInDb(
     return null;
   }
 
+  const currentFp = computePasswordFingerprint(String(row.senha_hash));
+  if (session.pwd_fp !== currentFp) {
+    return null;
+  }
+
   return {
     id: Number(row.id),
-    nome_completo: String(row.nome_completo),
+    email: String(row.email),
     apelido: String(row.apelido),
     papel: String(row.papel) as AdminRole,
   };

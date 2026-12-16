@@ -1,8 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { SignJWT } from "jose";
 import { NextRequest } from "next/server";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as XLSX from "xlsx";
 import {
   GET as getAlunos,
@@ -23,11 +24,14 @@ import {
   PATCH as patchUsuarios,
   POST as createUsuario,
 } from "../src/app/api/admin/usuarios/route";
+import { POST as forgotPassword } from "../src/app/api/auth/forgot-password/route";
+import { POST as resetPassword } from "../src/app/api/auth/reset-password/route";
 import { POST as registrarPonto } from "../src/app/api/ponto/route";
 import { POST as consultaResponsavel } from "../src/app/api/responsavel/consulta/route";
 import { GET as getRelatorioIndividual } from "../src/app/api/responsavel/relatorio/route";
 import { ADMIN_SESSION_COOKIE, hashPassword } from "../src/lib/auth";
 import { getRecifeNow } from "../src/lib/datetime";
+import { clearRateLimitStore } from "../src/lib/rate-limit";
 import { requireTursoClient, resetTursoClientCache } from "../src/lib/turso";
 
 function loadSchemaStatements(): string[] {
@@ -74,6 +78,11 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
     delete process.env.TURSO_AUTH_TOKEN;
     process.env.ESP32_API_KEY = "chave-secreta-esp32-teste";
     process.env.JWT_SECRET = "segredo-jwt-muito-forte-para-testes-1234";
+    process.env.JWT_RESET_SECRET = "segredo-reset-distinto-para-testes-5678";
+    process.env.RESET_TOKEN_EXPIRES_IN = "1h";
+    process.env.FRONTEND_URL = "https://tag-test.vercel.app";
+    process.env.RESEND_API_KEY = "re_test_key_123";
+    clearRateLimitStore();
 
     resetTursoClientCache();
     const db = requireTursoClient();
@@ -85,8 +94,8 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
     const senhaHash = await hashPassword("SenhaForte123");
     await db.execute({
       sql: `
-        INSERT INTO administradores (nome_completo, apelido, senha_hash, papel, status)
-        VALUES ('Admin Principal Teste', 'admin.principal', ?, 'ADMIN_PRINCIPAL', 'APROVADO')
+        INSERT INTO administradores (email, apelido, senha_hash, papel, status, ativo)
+        VALUES ('principal@escola.com', 'admin.principal', ?, 'ADMIN_PRINCIPAL', 'APROVADO', 1)
       `,
       args: [senhaHash],
     });
@@ -107,7 +116,7 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
   it("cadastra novo admin como PENDENTE e bloqueia login até aprovação (403)", async () => {
     const cadRes = await cadastroAdmin(
       jsonRequest("http://localhost/api/admin/cadastro", "POST", {
-        nome_completo: "Maria Secretaria",
+        email: "maria@escola.com",
         apelido: "maria.sec",
         senha: "Password123",
       }),
@@ -116,7 +125,7 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
 
     const dupRes = await cadastroAdmin(
       jsonRequest("http://localhost/api/admin/cadastro", "POST", {
-        nome_completo: "Outra Maria",
+        email: "outra@escola.com",
         apelido: "MARIA.SEC",
         senha: "Password123",
       }),
@@ -125,7 +134,7 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
 
     const pendingLoginRes = await loginAdmin(
       jsonRequest("http://localhost/api/admin/login", "POST", {
-        apelido: "maria.sec",
+        login: "maria@escola.com",
         senha: "Password123",
       }),
     );
@@ -143,7 +152,7 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
 
     const loginRes = await loginAdmin(
       jsonRequest("http://localhost/api/admin/login", "POST", {
-        apelido: "admin.principal",
+        login: "principal@escola.com",
         senha: "SenhaForte123",
       }),
     );
@@ -216,7 +225,7 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
         "POST",
         {
           tipo: "ADMIN",
-          nome_completo: "Carlos Portaria",
+          email: "carlos@escola.com",
           apelido: "carlos.portaria",
           senha: "Password123",
         },
@@ -227,7 +236,7 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
 
     const carlosLoginRes = await loginAdmin(
       jsonRequest("http://localhost/api/admin/login", "POST", {
-        apelido: "carlos.portaria",
+        login: "carlos@escola.com",
         senha: "Password123",
       }),
     );
@@ -666,5 +675,131 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
     const logoutRes = await logoutAdmin();
     expect(logoutRes.status).toBe(200);
     expect(logoutRes.cookies.get(ADMIN_SESSION_COOKIE)?.value).toBe("");
+  });
+
+  it("executa fluxo completo de recuperação de senha com token exclusivo, uso único e revogação de sessões", async () => {
+    clearRateLimitStore();
+
+    // Sessão ativa de Carlos antes da troca de senha
+    const preLoginRes = await loginAdmin(
+      jsonRequest("http://localhost/api/admin/login", "POST", {
+        login: "carlos@escola.com",
+        senha: "Password123",
+      }),
+    );
+    expect(preLoginRes.status).toBe(200);
+    const carlosOldCookie = `${ADMIN_SESSION_COOKIE}=${preLoginRes.cookies.get(ADMIN_SESSION_COOKIE)?.value}`;
+
+    // E-mail inexistente retorna a mesma resposta genérica (200)
+    const unknownRes = await forgotPassword(
+      jsonRequest("http://localhost/api/auth/forgot-password", "POST", {
+        email: "naoexiste@escola.com",
+      }),
+    );
+    expect(unknownRes.status).toBe(200);
+    const unknownJson = (await unknownRes.json()) as { message: string };
+
+    // Mock da API do Resend para capturar o link enviado ao e-mail real
+    let capturedHtml = "";
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(async (_url, init) => {
+        const payload = JSON.parse(String(init?.body ?? "{}")) as {
+          to?: string[];
+          html?: string;
+        };
+        expect(payload.to).toEqual(["carlos@escola.com"]);
+        capturedHtml = payload.html ?? "";
+        return new Response(JSON.stringify({ id: "email_123" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+
+    const knownRes = await forgotPassword(
+      jsonRequest("http://localhost/api/auth/forgot-password", "POST", {
+        email: "CARLOS@ESCOLA.COM",
+      }),
+    );
+    expect(knownRes.status).toBe(200);
+    const knownJson = (await knownRes.json()) as { message: string };
+    expect(knownJson.message).toBe(unknownJson.message);
+
+    fetchSpy.mockRestore();
+
+    const tokenMatch = /reset-password\?token=([^"&]+)/.exec(capturedHtml);
+    expect(tokenMatch).toBeTruthy();
+    const resetToken = decodeURIComponent(tokenMatch![1]);
+
+    // Token adulterado deve falhar (400)
+    const tamperedRes = await resetPassword(
+      jsonRequest("http://localhost/api/auth/reset-password", "POST", {
+        token: `${resetToken}x`,
+        newPassword: "NovaSenha456",
+      }),
+    );
+    expect(tamperedRes.status).toBe(400);
+
+    // Token expirado deve falhar com mensagem específica (400)
+    const expiredToken = await new SignJWT({
+      id: 1,
+      type: "password_reset",
+      pwd_fp: "abc",
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setExpirationTime("-10s")
+      .sign(new TextEncoder().encode(process.env.JWT_RESET_SECRET));
+    const expiredRes = await resetPassword(
+      jsonRequest("http://localhost/api/auth/reset-password", "POST", {
+        token: expiredToken,
+        newPassword: "NovaSenha456",
+      }),
+    );
+    expect(expiredRes.status).toBe(400);
+    const expiredJson = (await expiredRes.json()) as { error: string };
+    expect(expiredJson.error).toContain("expirou");
+
+    // Token válido redefine a senha (200)
+    const okResetRes = await resetPassword(
+      jsonRequest("http://localhost/api/auth/reset-password", "POST", {
+        token: resetToken,
+        newPassword: "NovaSenha456",
+      }),
+    );
+    expect(okResetRes.status).toBe(200);
+
+    // Uso único: tentar reutilizar o mesmo token deve falhar (400)
+    const replayRes = await resetPassword(
+      jsonRequest("http://localhost/api/auth/reset-password", "POST", {
+        token: resetToken,
+        newPassword: "OutraSenha789",
+      }),
+    );
+    expect(replayRes.status).toBe(400);
+
+    // Sessão aberta antes da troca de senha foi imediatamente revogada (401)
+    const oldSessionCheck = await getAdminMe(
+      new NextRequest("http://localhost/api/admin/me", {
+        headers: { cookie: carlosOldCookie },
+      }),
+    );
+    expect(oldSessionCheck.status).toBe(401);
+
+    // Senha antiga não funciona mais (401); senha nova entra (200)
+    const oldPassLogin = await loginAdmin(
+      jsonRequest("http://localhost/api/admin/login", "POST", {
+        login: "carlos@escola.com",
+        senha: "Password123",
+      }),
+    );
+    expect(oldPassLogin.status).toBe(401);
+
+    const newPassLogin = await loginAdmin(
+      jsonRequest("http://localhost/api/admin/login", "POST", {
+        login: "carlos@escola.com",
+        senha: "NovaSenha456",
+      }),
+    );
+    expect(newPassLogin.status).toBe(200);
   });
 });

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  computePasswordFingerprint,
   setAdminSessionCookie,
   signAdminToken,
   verifyPassword,
@@ -8,9 +9,14 @@ import {
 import { requireTursoClient } from "@/lib/turso";
 
 export async function POST(request: NextRequest) {
-  let body: { apelido?: unknown; senha?: unknown };
+  let body: {
+    login?: unknown;
+    email?: unknown;
+    apelido?: unknown;
+    senha?: unknown;
+  };
   try {
-    body = (await request.json()) as { apelido?: unknown; senha?: unknown };
+    body = (await request.json()) as typeof body;
   } catch {
     return NextResponse.json(
       { error: "Corpo da requisição inválido." },
@@ -18,12 +24,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const apelido = typeof body.apelido === "string" ? body.apelido.trim() : "";
+  const rawIdentifier = body.login ?? body.email ?? body.apelido;
+  const identifier =
+    typeof rawIdentifier === "string" ? rawIdentifier.trim() : "";
   const senha = typeof body.senha === "string" ? body.senha : "";
 
-  if (!apelido || !senha) {
+  if (!identifier || !senha) {
     return NextResponse.json(
-      { error: "Informe o apelido e a senha." },
+      { error: "Informe o e-mail (ou apelido) e a senha." },
       { status: 400 },
     );
   }
@@ -33,29 +41,27 @@ export async function POST(request: NextRequest) {
 
     const result = await db.execute({
       sql: `
-        SELECT id, nome_completo, apelido, senha_hash, papel, status, ativo
+        SELECT id, email, apelido, senha_hash, papel, status, ativo
         FROM administradores
-        WHERE apelido = ?
+        WHERE LOWER(email) = LOWER(?) OR LOWER(apelido) = LOWER(?)
         LIMIT 1
       `,
-      args: [apelido],
+      args: [identifier, identifier],
     });
 
     const admin = result.rows[0];
     if (!admin) {
       return NextResponse.json(
-        { error: "Apelido ou senha inválidos." },
+        { error: "E-mail/apelido ou senha inválidos." },
         { status: 401 },
       );
     }
 
-    const passwordMatches = await verifyPassword(
-      senha,
-      String(admin.senha_hash),
-    );
+    const senhaHash = String(admin.senha_hash);
+    const passwordMatches = await verifyPassword(senha, senhaHash);
     if (!passwordMatches) {
       return NextResponse.json(
-        { error: "Apelido ou senha inválidos." },
+        { error: "E-mail/apelido ou senha inválidos." },
         { status: 401 },
       );
     }
@@ -90,12 +96,15 @@ export async function POST(request: NextRequest) {
 
     const session = {
       id: Number(admin.id),
-      nome_completo: String(admin.nome_completo),
+      email: String(admin.email),
       apelido: String(admin.apelido),
       papel: String(admin.papel) as AdminRole,
     };
 
-    const token = await signAdminToken(session);
+    const token = await signAdminToken({
+      ...session,
+      pwd_fp: computePasswordFingerprint(senhaHash),
+    });
     const response = NextResponse.json({ admin: session });
     setAdminSessionCookie(response, token);
 

@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
     const [adminsResult, alunosResult] = await Promise.all([
       db.execute({
         sql: `
-          SELECT id, nome_completo, apelido, papel, status, ativo, criado_em
+          SELECT id, email, apelido, papel, status, ativo, criado_em
           FROM administradores
           ORDER BY
             CASE papel WHEN 'ADMIN_PRINCIPAL' THEN 0 ELSE 1 END,
@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
     const admins = adminsResult.rows.map((row) => ({
       tipo: String(row.papel) as AdminRole,
       id: Number(row.id),
-      nome_completo: String(row.nome_completo),
+      email: String(row.email),
       apelido: String(row.apelido),
       papel: String(row.papel) as AdminRole,
       status: String(row.status) as AdminStatus,
@@ -132,7 +132,7 @@ export async function POST(request: NextRequest) {
   let body: {
     tipo?: unknown;
     tag_uid?: unknown;
-    nome_completo?: unknown;
+    email?: unknown;
     apelido?: unknown;
     senha?: unknown;
   };
@@ -200,14 +200,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: parsedAdmin.error }, { status: 400 });
     }
 
-    const { nomeCompleto, apelido, senha } = parsedAdmin.data;
+    const { email, apelido, senha } = parsedAdmin.data;
     const existingAdmin = await db.execute({
-      sql: "SELECT id FROM administradores WHERE LOWER(apelido) = LOWER(?) LIMIT 1",
-      args: [apelido],
+      sql: "SELECT id FROM administradores WHERE LOWER(email) = LOWER(?) OR LOWER(apelido) = LOWER(?) LIMIT 1",
+      args: [email, apelido],
     });
     if (existingAdmin.rows.length > 0) {
       return NextResponse.json(
-        { error: "Já existe um administrador cadastrado com este apelido." },
+        {
+          error:
+            "Já existe um administrador cadastrado com este e-mail ou apelido.",
+        },
         { status: 409 },
       );
     }
@@ -217,10 +220,10 @@ export async function POST(request: NextRequest) {
 
     const insertResult = await db.execute({
       sql: `
-        INSERT INTO administradores (nome_completo, apelido, senha_hash, papel, status, ativo)
+        INSERT INTO administradores (email, apelido, senha_hash, papel, status, ativo)
         VALUES (?, ?, ?, ?, 'APROVADO', 1)
       `,
-      args: [nomeCompleto, apelido, senhaHash, papel],
+      args: [email, apelido, senhaHash, papel],
     });
 
     return NextResponse.json(
@@ -228,7 +231,7 @@ export async function POST(request: NextRequest) {
         usuario: {
           tipo: papel,
           id: Number(insertResult.lastInsertRowid ?? 0),
-          nome_completo: nomeCompleto,
+          email,
           apelido,
           papel,
           status: "APROVADO" as const,

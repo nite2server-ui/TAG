@@ -19,7 +19,7 @@ import type { LiveMovementItem } from "@/lib/movimentacoes";
 
 export interface PendingAdmin {
   id: number;
-  nome_completo: string;
+  email: string;
   apelido: string;
   criado_em: string;
 }
@@ -27,7 +27,7 @@ export interface PendingAdmin {
 export interface AdminUserItem {
   tipo: AdminRole;
   id: number;
-  nome_completo: string;
+  email: string;
   apelido: string;
   papel: AdminRole;
   status: AdminStatus;
@@ -129,7 +129,7 @@ export function AdminPanel({
     "ALUNO" | "ADMIN" | "ADMIN_PRINCIPAL"
   >("ALUNO");
   const [tagUid, setTagUid] = useState("");
-  const [nomeCompleto, setNomeCompleto] = useState("");
+  const [email, setEmail] = useState("");
   const [apelido, setApelido] = useState("");
   const [senha, setSenha] = useState("");
   const [creatingUser, setCreatingUser] = useState(false);
@@ -275,7 +275,7 @@ export function AdminPanel({
         ? { tipo: "ALUNO", tag_uid: tagUid }
         : {
             tipo: createType,
-            nome_completo: nomeCompleto,
+            email,
             apelido,
             senha,
           };
@@ -293,7 +293,7 @@ export function AdminPanel({
           | {
               tipo: AdminRole;
               id: number;
-              nome_completo: string;
+              email: string;
               apelido: string;
               papel: AdminRole;
               status: AdminStatus;
@@ -321,7 +321,7 @@ export function AdminPanel({
         const novoAdmin: AdminUserItem = {
           tipo: payload.usuario.papel,
           id: payload.usuario.id,
-          nome_completo: payload.usuario.nome_completo,
+          email: payload.usuario.email,
           apelido: payload.usuario.apelido,
           papel: payload.usuario.papel,
           status: payload.usuario.status,
@@ -329,7 +329,7 @@ export function AdminPanel({
           criado_em: new Date().toISOString(),
         };
         setAdmins((prev) => [novoAdmin, ...prev]);
-        setNomeCompleto("");
+        setEmail("");
         setApelido("");
         setSenha("");
         setUserSuccess(
@@ -441,9 +441,7 @@ export function AdminPanel({
     <div className="flex w-full max-w-5xl flex-col gap-8">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-zinc-950/80 px-5 py-3.5 backdrop-blur-sm">
         <div>
-          <p className="text-sm font-semibold text-white">
-            {admin.nome_completo}
-          </p>
+          <p className="text-sm font-semibold text-white">{admin.email}</p>
           <p className="text-xs text-zinc-400">
             @{admin.apelido} ·{" "}
             {admin.papel === "ADMIN_PRINCIPAL"
@@ -703,9 +701,7 @@ export function AdminPanel({
                   className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3.5 text-zinc-900"
                 >
                   <div>
-                    <p className="font-bold text-zinc-900">
-                      {item.nome_completo}
-                    </p>
+                    <p className="font-bold text-zinc-900">{item.email}</p>
                     <p className="text-xs text-zinc-600">@{item.apelido}</p>
                   </div>
 
@@ -823,18 +819,18 @@ export function AdminPanel({
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
                   <label
-                    htmlFor="usuario-nome"
+                    htmlFor="usuario-email"
                     className="mb-1.5 block text-sm font-bold text-white"
                   >
-                    Nome completo
+                    E-mail
                   </label>
                   <input
-                    id="usuario-nome"
-                    type="text"
+                    id="usuario-email"
+                    type="email"
                     required
-                    placeholder="Ex.: João Silva"
-                    value={nomeCompleto}
-                    onChange={(e) => setNomeCompleto(e.target.value)}
+                    placeholder="Ex.: joao@escola.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                     className="w-full rounded-xl bg-white px-3.5 py-2.5 text-sm font-medium text-zinc-900 placeholder:text-zinc-400 focus:outline-2 focus:outline-offset-2 focus:outline-[#ffd000]"
                   />
                 </div>
@@ -987,7 +983,7 @@ export function AdminPanel({
                         </td>
                         <td className="px-4 py-3">
                           <p className="font-bold text-zinc-900">
-                            {item.nome_completo}
+                            {item.email}
                           </p>
                           <p className="text-xs font-medium text-zinc-500">
                             @{item.apelido}

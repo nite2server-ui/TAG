@@ -8,6 +8,7 @@ import {
 } from "@/components/AdminPanel";
 import { PageShell } from "@/components/PageShell";
 import {
+  computePasswordFingerprint,
   getAdminSessionFromCookies,
   type AdminRole,
   type AdminStatus,
@@ -44,7 +45,7 @@ export default async function AdminPainelPage() {
     try {
       const adminResult = await db.execute({
         sql: `
-          SELECT id, nome_completo, apelido, papel, status, ativo
+          SELECT id, email, apelido, papel, status, ativo, senha_hash
           FROM administradores
           WHERE id = ?
           LIMIT 1
@@ -55,14 +56,15 @@ export default async function AdminPainelPage() {
       if (
         !row ||
         String(row.status) !== "APROVADO" ||
-        Number(row.ativo) !== 1
+        Number(row.ativo) !== 1 ||
+        session.pwd_fp !== computePasswordFingerprint(String(row.senha_hash))
       ) {
         redirect("/admin");
       }
 
       verifiedAdmin = {
         id: Number(row.id),
-        nome_completo: String(row.nome_completo),
+        email: String(row.email),
         apelido: String(row.apelido),
         papel: String(row.papel) as AdminRole,
       };
@@ -82,7 +84,7 @@ export default async function AdminPainelPage() {
         isPrincipal
           ? db.execute({
               sql: `
-                SELECT id, nome_completo, apelido, papel, status, ativo, criado_em
+                SELECT id, email, apelido, papel, status, ativo, criado_em
                 FROM administradores
                 ORDER BY
                   CASE papel WHEN 'ADMIN_PRINCIPAL' THEN 0 ELSE 1 END,
@@ -108,7 +110,7 @@ export default async function AdminPainelPage() {
         initialAdmins = adminsResult.rows.map((r) => ({
           tipo: String(r.papel) as AdminRole,
           id: Number(r.id),
-          nome_completo: String(r.nome_completo),
+          email: String(r.email),
           apelido: String(r.apelido),
           papel: String(r.papel) as AdminRole,
           status: String(r.status) as AdminStatus,
@@ -120,7 +122,7 @@ export default async function AdminPainelPage() {
           .filter((a) => a.status === "PENDENTE")
           .map((a) => ({
             id: a.id,
-            nome_completo: a.nome_completo,
+            email: a.email,
             apelido: a.apelido,
             criado_em: a.criado_em,
           }));

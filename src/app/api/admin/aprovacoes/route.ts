@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     const db = requireTursoClient();
     const result = await db.execute({
       sql: `
-        SELECT id, nome_completo, apelido, papel, status, criado_em
+        SELECT id, email, apelido, papel, status, criado_em
         FROM administradores
         WHERE status = 'PENDENTE'
         ORDER BY criado_em ASC, id ASC
@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
 
     const pendentes = result.rows.map((row) => ({
       id: Number(row.id),
-      nome_completo: String(row.nome_completo),
+      email: String(row.email),
       apelido: String(row.apelido),
       papel: String(row.papel),
       status: String(row.status),

@@ -1,6 +1,6 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { jwtVerify, SignJWT } from "jose";
+import { errors, jwtVerify, SignJWT } from "jose";
 import { cookies } from "next/headers";
 import type { NextRequest, NextResponse } from "next/server";
 
@@ -12,19 +12,39 @@ export type AdminStatus = "PENDENTE" | "APROVADO" | "RECUSADO";
 
 export interface AdminSession {
   id: number;
-  nome_completo: string;
+  email: string;
   apelido: string;
   papel: AdminRole;
+  pwd_fp?: string;
+}
+
+function getRequiredSecret(envName: "JWT_SECRET" | "JWT_RESET_SECRET"): string {
+  const secret = process.env[envName]?.trim();
+  if (!secret || secret.length < 16) {
+    throw new Error(
+      `${envName} não configurado ou curto demais (mínimo de 16 caracteres).`,
+    );
+  }
+  return secret;
 }
 
 function getJwtSecretBytes(): Uint8Array {
-  const secret = process.env.JWT_SECRET?.trim();
-  if (!secret || secret.length < 16) {
-    throw new Error(
-      "JWT_SECRET não configurado ou curto demais (mínimo de 16 caracteres).",
-    );
-  }
-  return new TextEncoder().encode(secret);
+  return new TextEncoder().encode(getRequiredSecret("JWT_SECRET"));
+}
+
+function getJwtResetSecretBytes(): Uint8Array {
+  return new TextEncoder().encode(getRequiredSecret("JWT_RESET_SECRET"));
+}
+
+/**
+ * Derives a short fingerprint from the current password hash + JWT_SECRET.
+ * Changing the password immediately invalidates open sessions and single-use reset links.
+ */
+export function computePasswordFingerprint(senhaHash: string): string {
+  return createHash("sha256")
+    .update(`${senhaHash}:${getRequiredSecret("JWT_SECRET")}`)
+    .digest("hex")
+    .slice(0, 24);
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -41,9 +61,10 @@ export async function verifyPassword(
 export async function signAdminToken(session: AdminSession): Promise<string> {
   return new SignJWT({
     id: session.id,
-    nome_completo: session.nome_completo,
+    email: session.email,
     apelido: session.apelido,
     papel: session.papel,
+    ...(session.pwd_fp ? { pwd_fp: session.pwd_fp } : {}),
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(String(session.id))
@@ -60,15 +81,16 @@ export async function verifyAdminToken(
   try {
     const { payload } = await jwtVerify(token, getJwtSecretBytes());
     const id = Number(payload.id ?? payload.sub);
-    const nomeCompleto =
-      typeof payload.nome_completo === "string" ? payload.nome_completo : "";
+    const email = typeof payload.email === "string" ? payload.email : "";
     const apelido = typeof payload.apelido === "string" ? payload.apelido : "";
     const papel = payload.papel;
+    const pwdFp =
+      typeof payload.pwd_fp === "string" ? payload.pwd_fp : undefined;
 
     if (
       !Number.isInteger(id) ||
       id <= 0 ||
-      !nomeCompleto ||
+      !email ||
       !apelido ||
       (papel !== "ADMIN_PRINCIPAL" && papel !== "ADMIN")
     ) {
@@ -77,12 +99,69 @@ export async function verifyAdminToken(
 
     return {
       id,
-      nome_completo: nomeCompleto,
+      email,
       apelido,
       papel,
+      pwd_fp: pwdFp,
     };
   } catch {
     return null;
+  }
+}
+
+export async function signPasswordResetToken(
+  adminId: number,
+  senhaHash: string,
+): Promise<string> {
+  const expiresIn = process.env.RESET_TOKEN_EXPIRES_IN?.trim() || "1h";
+
+  return new SignJWT({
+    id: adminId,
+    type: "password_reset",
+    pwd_fp: computePasswordFingerprint(senhaHash),
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(String(adminId))
+    .setIssuedAt()
+    .setExpirationTime(expiresIn)
+    .sign(getJwtResetSecretBytes());
+}
+
+export type VerifyResetTokenResult =
+  | { ok: true; id: number; pwdFp: string }
+  | { ok: false; reason: "expired" | "invalid"; error: string };
+
+export async function verifyPasswordResetToken(
+  token: string,
+): Promise<VerifyResetTokenResult> {
+  if (!token) {
+    return { ok: false, reason: "invalid", error: "Token inválido." };
+  }
+
+  try {
+    const { payload } = await jwtVerify(token, getJwtResetSecretBytes());
+    const id = Number(payload.id ?? payload.sub);
+    const pwdFp = typeof payload.pwd_fp === "string" ? payload.pwd_fp : "";
+
+    if (
+      payload.type !== "password_reset" ||
+      !Number.isInteger(id) ||
+      id <= 0 ||
+      !pwdFp
+    ) {
+      return { ok: false, reason: "invalid", error: "Token inválido." };
+    }
+
+    return { ok: true, id, pwdFp };
+  } catch (err) {
+    if (err instanceof errors.JWTExpired) {
+      return {
+        ok: false,
+        reason: "expired",
+        error: "O link de redefinição expirou.",
+      };
+    }
+    return { ok: false, reason: "invalid", error: "Token inválido." };
   }
 }
 

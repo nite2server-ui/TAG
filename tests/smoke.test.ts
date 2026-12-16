@@ -116,7 +116,7 @@ describe("Smoke test de produção (Next.js)", () => {
     expect(html).toContain("Acesso Individual");
   });
 
-  it("renderiza as páginas /responsavel e /admin com status 200", async () => {
+  it("renderiza as páginas /responsavel, /admin e /reset-password com status 200", async () => {
     const respPage = await fetch(`${baseUrl}/responsavel`);
     expect(respPage.status).toBe(200);
     expect(await respPage.text()).toContain("Acesso Individual");
@@ -124,6 +124,10 @@ describe("Smoke test de produção (Next.js)", () => {
     const adminPage = await fetch(`${baseUrl}/admin`);
     expect(adminPage.status).toBe(200);
     expect(await adminPage.text()).toContain("Acesso Administrador");
+
+    const resetPage = await fetch(`${baseUrl}/reset-password?token=exemplo`);
+    expect(resetPage.status).toBe(200);
+    expect(await resetPage.text()).toContain("Redefinir Senha");
   });
 
   it("redireciona /admin/painel para /admin quando não autenticado", async () => {

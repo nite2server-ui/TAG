@@ -4,10 +4,10 @@ import { requireTursoClient } from "@/lib/turso";
 import { validateAdminInput } from "@/lib/validators";
 
 export async function POST(request: NextRequest) {
-  let body: { nome_completo?: unknown; apelido?: unknown; senha?: unknown };
+  let body: { email?: unknown; apelido?: unknown; senha?: unknown };
   try {
     body = (await request.json()) as {
-      nome_completo?: unknown;
+      email?: unknown;
       apelido?: unknown;
       senha?: unknown;
     };
@@ -23,19 +23,27 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
 
-  const { nomeCompleto, apelido, senha } = parsed.data;
+  const { email, apelido, senha } = parsed.data;
 
   try {
     const db = requireTursoClient();
 
     const existing = await db.execute({
-      sql: "SELECT id FROM administradores WHERE LOWER(apelido) = LOWER(?) LIMIT 1",
-      args: [apelido],
+      sql: `
+        SELECT id
+        FROM administradores
+        WHERE LOWER(email) = LOWER(?) OR LOWER(apelido) = LOWER(?)
+        LIMIT 1
+      `,
+      args: [email, apelido],
     });
 
     if (existing.rows.length > 0) {
       return NextResponse.json(
-        { error: "Já existe um administrador cadastrado com este apelido." },
+        {
+          error:
+            "Já existe um administrador cadastrado com este e-mail ou apelido.",
+        },
         { status: 409 },
       );
     }
@@ -44,10 +52,10 @@ export async function POST(request: NextRequest) {
 
     await db.execute({
       sql: `
-        INSERT INTO administradores (nome_completo, apelido, senha_hash, papel, status)
-        VALUES (?, ?, ?, 'ADMIN', 'PENDENTE')
+        INSERT INTO administradores (email, apelido, senha_hash, papel, status, ativo)
+        VALUES (?, ?, ?, 'ADMIN', 'PENDENTE', 1)
       `,
-      args: [nomeCompleto, apelido, senhaHash],
+      args: [email, apelido, senhaHash],
     });
 
     return NextResponse.json(

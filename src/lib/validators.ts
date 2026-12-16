@@ -1,26 +1,47 @@
 import { normalizeTagUid } from "@/lib/access-key";
 
 const APELIDO_REGEX = /^[A-Za-z0-9._-]{3,50}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function normalizeEmail(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function isValidEmailFormat(email: string): boolean {
+  return email.length >= 5 && email.length <= 160 && EMAIL_REGEX.test(email);
+}
+
+export function validatePasswordInput(
+  raw: unknown,
+): { ok: true; senha: string } | { ok: false; error: string } {
+  const senha = typeof raw === "string" ? raw : "";
+  if (senha.length < 6 || senha.length > 128) {
+    return {
+      ok: false,
+      error: "A senha deve ter entre 6 e 128 caracteres.",
+    };
+  }
+  return { ok: true, senha };
+}
 
 export function validateAdminInput(input: {
-  nome_completo?: unknown;
+  email?: unknown;
   apelido?: unknown;
   senha?: unknown;
 }):
   | {
       ok: true;
-      data: { nomeCompleto: string; apelido: string; senha: string };
+      data: { email: string; apelido: string; senha: string };
     }
   | { ok: false; error: string } {
-  const nomeCompleto =
-    typeof input.nome_completo === "string" ? input.nome_completo.trim() : "";
+  const email =
+    typeof input.email === "string" ? normalizeEmail(input.email) : "";
   const apelido = typeof input.apelido === "string" ? input.apelido.trim() : "";
-  const senha = typeof input.senha === "string" ? input.senha : "";
 
-  if (nomeCompleto.length < 3 || nomeCompleto.length > 120) {
+  if (!isValidEmailFormat(email)) {
     return {
       ok: false,
-      error: "Informe o nome completo (entre 3 e 120 caracteres).",
+      error: "Informe um e-mail válido.",
     };
   }
 
@@ -32,14 +53,12 @@ export function validateAdminInput(input: {
     };
   }
 
-  if (senha.length < 6 || senha.length > 128) {
-    return {
-      ok: false,
-      error: "A senha deve ter entre 6 e 128 caracteres.",
-    };
+  const parsedPassword = validatePasswordInput(input.senha);
+  if (!parsedPassword.ok) {
+    return parsedPassword;
   }
 
-  return { ok: true, data: { nomeCompleto, apelido, senha } };
+  return { ok: true, data: { email, apelido, senha: parsedPassword.senha } };
 }
 
 export function validateTagUidInput(
