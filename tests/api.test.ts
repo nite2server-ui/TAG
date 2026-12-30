@@ -20,6 +20,7 @@ import { POST as logoutAdmin } from "../src/app/api/admin/logout/route";
 import { GET as getAdminMe } from "../src/app/api/admin/me/route";
 import { GET as getRelatorio } from "../src/app/api/admin/relatorio/route";
 import {
+  DELETE as deleteUsuario,
   GET as getUsuarios,
   PATCH as patchUsuarios,
   POST as createUsuario,
@@ -373,6 +374,37 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
       }),
     );
     expect(reactivatedLoginRes.status).toBe(200);
+
+    // Excluir aluno (somente ADMIN_PRINCIPAL)
+    const nonPrincipalDelete = await deleteUsuario(
+      jsonRequest(
+        "http://localhost/api/admin/usuarios",
+        "DELETE",
+        { tipo: "ALUNO", id: alunoData.usuario.id },
+        { cookie: regularAdminCookie },
+      ),
+    );
+    expect(nonPrincipalDelete.status).toBe(403);
+
+    const selfDelete = await deleteUsuario(
+      jsonRequest(
+        "http://localhost/api/admin/usuarios",
+        "DELETE",
+        { tipo: "ADMIN_PRINCIPAL", id: principalId },
+        { cookie: principalCookie },
+      ),
+    );
+    expect(selfDelete.status).toBe(400);
+
+    const deleteAlunoRes = await deleteUsuario(
+      jsonRequest(
+        "http://localhost/api/admin/usuarios",
+        "DELETE",
+        { tipo: "ALUNO", id: alunoData.usuario.id },
+        { cookie: principalCookie },
+      ),
+    );
+    expect(deleteAlunoRes.status).toBe(200);
   });
 
   it("cadastra aluno apenas com tag_uid e bloqueia Tag UID duplicado", async () => {

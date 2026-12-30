@@ -398,3 +398,91 @@ export async function PATCH(request: NextRequest) {
     );
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  const session = await requireActiveAdminFromRequest(request);
+  if (!session) {
+    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+  }
+
+  if (session.papel !== "ADMIN_PRINCIPAL") {
+    return NextResponse.json(
+      { error: "Acesso restrito ao administrador principal." },
+      { status: 403 },
+    );
+  }
+
+  let body: { tipo?: unknown; id?: unknown };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return NextResponse.json(
+      { error: "Corpo da requisição inválido." },
+      { status: 400 },
+    );
+  }
+
+  const tipo =
+    typeof body.tipo === "string" ? body.tipo.trim().toUpperCase() : "";
+  const id = Number(body.id);
+
+  if (!Number.isInteger(id) || id <= 0) {
+    return NextResponse.json({ error: "ID inválido." }, { status: 400 });
+  }
+
+  try {
+    const db = requireTursoClient();
+
+    if (tipo === "ALUNO") {
+      await db.execute({
+        sql: "DELETE FROM registros_ponto WHERE aluno_id = ?",
+        args: [id],
+      });
+
+      const result = await db.execute({
+        sql: "DELETE FROM alunos WHERE id = ?",
+        args: [id],
+      });
+
+      if (result.rowsAffected === 0) {
+        return NextResponse.json(
+          { error: "Aluno não encontrado." },
+          { status: 404 },
+        );
+      }
+
+      return NextResponse.json({ deleted: true, tipo: "ALUNO", id });
+    }
+
+    if (tipo === "ADMIN" || tipo === "ADMIN_PRINCIPAL") {
+      if (id === session.id) {
+        return NextResponse.json(
+          { error: "Não é permitido excluir a própria conta." },
+          { status: 400 },
+        );
+      }
+
+      const result = await db.execute({
+        sql: "DELETE FROM administradores WHERE id = ?",
+        args: [id],
+      });
+
+      if (result.rowsAffected === 0) {
+        return NextResponse.json(
+          { error: "Administrador não encontrado." },
+          { status: 404 },
+        );
+      }
+
+      return NextResponse.json({ deleted: true, tipo, id });
+    }
+
+    return NextResponse.json({ error: "Tipo inválido." }, { status: 400 });
+  } catch (err) {
+    console.error("Erro em DELETE /api/admin/usuarios:", err);
+    return NextResponse.json(
+      { error: "Erro interno ao excluir usuário." },
+      { status: 500 },
+    );
+  }
+}

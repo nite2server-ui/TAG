@@ -419,6 +419,52 @@ export function AdminPanel({
     }
   }
 
+  async function handleDeleteUser(
+    tipo: "ALUNO" | AdminRole,
+    id: number,
+    label: string,
+  ) {
+    if (
+      !window.confirm(
+        `Tem certeza que deseja excluir ${label}? Esta ação não pode ser desfeita.`,
+      )
+    ) {
+      return;
+    }
+
+    const key = `${tipo === "ALUNO" ? "ALUNO" : "ADMIN"}-${id}`;
+    setUpdatingUserKey(key);
+    setUserError(null);
+    setUserSuccess(null);
+
+    try {
+      const response = await fetch("/api/admin/usuarios", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tipo, id }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setUserError(payload.error ?? "Erro ao excluir usuário.");
+        return;
+      }
+
+      if (tipo === "ALUNO") {
+        setAlunos((prev) => prev.filter((a) => a.id !== id));
+      } else {
+        setAdmins((prev) => prev.filter((a) => a.id !== id));
+        setPendentes((prev) => prev.filter((p) => p.id !== id));
+      }
+      setUserSuccess(`${label} excluído com sucesso.`);
+    } finally {
+      setUpdatingUserKey(null);
+    }
+  }
+
   const adminPrincipalCount = admins.filter(
     (a) => a.papel === "ADMIN_PRINCIPAL",
   ).length;
@@ -453,9 +499,9 @@ export function AdminPanel({
         <button
           type="button"
           onClick={handleLogout}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/15"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#e53935] px-4 py-2 text-xs font-bold text-white shadow-sm transition-all hover:brightness-110 active:translate-y-0.5"
         >
-          <LogOut className="h-4 w-4" />
+          <LogOut className="h-3.5 w-3.5" />
           Sair
         </button>
       </div>
@@ -615,7 +661,7 @@ export function AdminPanel({
             <div className="tag-scroll h-68 overflow-x-auto overflow-y-auto rounded-2xl border border-black/10 bg-white shadow-inner">
               {movimentacoes.length === 0 ? (
                 <div className="flex h-full items-center justify-center px-4 text-center text-sm font-medium text-zinc-500">
-                  Nenhuma movimentação registrada pelo sensor até o momento.
+                  Nenhuma passagem registrada na portaria ainda.
                 </div>
               ) : (
                 <table className="w-full border-collapse text-left text-sm">
@@ -691,7 +737,7 @@ export function AdminPanel({
 
           {pendentes.length === 0 ? (
             <p className="rounded-xl bg-white/15 px-4 py-3 text-sm font-medium text-white">
-              Nenhuma solicitação de administrador aguardando aprovação.
+              Nenhuma conta aguardando aprovação.
             </p>
           ) : (
             <ul className="space-y-3">
@@ -756,7 +802,7 @@ export function AdminPanel({
           <div className="tag-scroll max-h-80 overflow-x-auto overflow-y-auto rounded-2xl border border-black/10 bg-white text-zinc-900 shadow-inner">
             {alunos.length === 0 ? (
               <p className="px-4 py-8 text-center text-sm font-medium text-zinc-500">
-                Nenhum aluno cadastrado até o momento.
+                Nenhum aluno cadastrado.
               </p>
             ) : (
               <table className="w-full border-collapse text-left text-sm">
@@ -863,8 +909,7 @@ export function AdminPanel({
             {createType === "ALUNO" ? (
               <div>
                 <p className="mb-3 text-xs text-green-50">
-                  Privacidade (LGPD): o aluno é cadastrado apenas pela tag de
-                  identificação, sem nome nem dados pessoais.
+                  Cadastro anônimo: informe apenas o código da tag do cartão.
                 </p>
                 <label
                   htmlFor="usuario-tag"
@@ -1081,18 +1126,38 @@ export function AdminPanel({
                               Você
                             </span>
                           ) : (
-                            <button
-                              type="button"
-                              disabled={updatingUserKey === `ADMIN-${item.id}`}
-                              onClick={() => handleToggleAdminAtivo(item)}
-                              className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold shadow-xs transition-all disabled:opacity-50 ${
-                                item.ativo
-                                  ? "bg-[#e53935] text-white hover:bg-[#c62828]"
-                                  : "bg-[#169b42] text-white hover:bg-[#128036]"
-                              }`}
-                            >
-                              {item.ativo ? "Desativar" : "Reativar"}
-                            </button>
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={
+                                  updatingUserKey === `ADMIN-${item.id}`
+                                }
+                                onClick={() => handleToggleAdminAtivo(item)}
+                                className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-bold shadow-xs transition-all disabled:opacity-50 ${
+                                  item.ativo
+                                    ? "bg-[#ffd000] text-zinc-950 hover:bg-[#ffda33]"
+                                    : "bg-[#169b42] text-white hover:bg-[#128036]"
+                                }`}
+                              >
+                                {item.ativo ? "Desativar" : "Reativar"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  updatingUserKey === `ADMIN-${item.id}`
+                                }
+                                onClick={() =>
+                                  handleDeleteUser(
+                                    item.papel,
+                                    item.id,
+                                    `@${item.apelido}`,
+                                  )
+                                }
+                                className="cursor-pointer rounded-full bg-[#e53935] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#c62828] disabled:opacity-50"
+                              >
+                                Excluir
+                              </button>
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -1128,18 +1193,38 @@ export function AdminPanel({
                           </span>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            disabled={updatingUserKey === `ALUNO-${aluno.id}`}
-                            onClick={() => handleToggleAlunoAtivo(aluno)}
-                            className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold shadow-xs transition-all disabled:opacity-50 ${
-                              aluno.ativo
-                                ? "bg-[#e53935] text-white hover:bg-[#c62828]"
-                                : "bg-[#169b42] text-white hover:bg-[#128036]"
-                            }`}
-                          >
-                            {aluno.ativo ? "Desativar" : "Ativar"}
-                          </button>
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={
+                                updatingUserKey === `ALUNO-${aluno.id}`
+                              }
+                              onClick={() => handleToggleAlunoAtivo(aluno)}
+                              className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-bold shadow-xs transition-all disabled:opacity-50 ${
+                                aluno.ativo
+                                  ? "bg-[#ffd000] text-zinc-950 hover:bg-[#ffda33]"
+                                  : "bg-[#169b42] text-white hover:bg-[#128036]"
+                              }`}
+                            >
+                              {aluno.ativo ? "Desativar" : "Ativar"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                updatingUserKey === `ALUNO-${aluno.id}`
+                              }
+                              onClick={() =>
+                                handleDeleteUser(
+                                  "ALUNO",
+                                  aluno.id,
+                                  `Aluno #${aluno.id}`,
+                                )
+                              }
+                              className="cursor-pointer rounded-full bg-[#e53935] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#c62828] disabled:opacity-50"
+                            >
+                              Excluir
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
