@@ -46,6 +46,7 @@ export async function GET(request: NextRequest) {
                 r.data_registro,
                 r.hora_registro,
                 r.tipo_evento,
+                r.aluno_id,
                 a.tag_uid
               FROM registros_ponto r
               INNER JOIN alunos a ON a.id = r.aluno_id
@@ -61,12 +62,14 @@ export async function GET(request: NextRequest) {
       data_registro: String(row.data_registro),
       hora_registro: String(row.hora_registro),
       tipo_evento: String(row.tipo_evento),
+      aluno_id: Number(row.aluno_id),
       tag_uid: String(row.tag_uid),
     }));
 
     const frequenciaRows = normalizedRows.map((row) => ({
       data: formatDateBr(row.data_registro),
       hora: formatTimeHHMM(row.hora_registro) ?? row.hora_registro,
+      aluno_id: `#${row.aluno_id}`,
       tag_uid: row.tag_uid,
       evento: EVENT_LABELS[row.tipo_evento] ?? row.tipo_evento,
     }));
@@ -78,6 +81,7 @@ export async function GET(request: NextRequest) {
     );
 
     const summaryColumns: StyledColumnSpec[] = [
+      { header: "ID do Aluno", key: "aluno_id", width: 15, align: "center" },
       { header: "Tag UID", key: "tag_uid", width: 20, align: "left" },
       { header: "Saídas", key: "saidas", width: 13, align: "center" },
       { header: "Retornos", key: "retornos", width: 13, align: "center" },
@@ -97,6 +101,7 @@ export async function GET(request: NextRequest) {
 
     const summaryRows = summaryItems.map((item) => {
       const record: Record<string, string | number> = {
+        aluno_id: `#${item.alunoId}`,
         tag_uid: item.tagUid,
         saidas: item.saidas,
         retornos: item.retornos,
@@ -115,6 +120,7 @@ export async function GET(request: NextRequest) {
         columns: [
           { header: "Data", key: "data", width: 15, align: "center" },
           { header: "Hora", key: "hora", width: 12, align: "center" },
+          { header: "ID do Aluno", key: "aluno_id", width: 15, align: "center" },
           { header: "Tag UID", key: "tag_uid", width: 20, align: "left" },
           { header: "Evento", key: "evento", width: 26, align: "left" },
         ],

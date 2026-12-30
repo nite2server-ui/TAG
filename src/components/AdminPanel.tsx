@@ -1041,8 +1041,13 @@ export function AdminPanel({
                             ALUNO
                           </span>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-zinc-900">
-                          Tag {aluno.tag_uid}
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <p className="font-bold text-zinc-900">
+                            ID #{aluno.id}
+                          </p>
+                          <p className="font-mono text-xs font-medium text-zinc-500">
+                            Tag {aluno.tag_uid}
+                          </p>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-xs font-bold">
                           <span

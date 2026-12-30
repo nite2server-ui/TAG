@@ -550,6 +550,7 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
     const indSheet = indWorkbook.Sheets[indWorkbook.SheetNames[0]];
     const indRows = XLSX.utils.sheet_to_json<Record<string, string>>(indSheet);
     expect(indRows).toHaveLength(1);
+    expect(indRows[0]["ID do Aluno"]).toMatch(/^#\d+$/);
     expect(indRows[0]["Tag UID"]).toBe(createdTagUid);
     expect(indRows[0].Movimentação).toBe("Saiu e voltou");
 
@@ -582,6 +583,7 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
     expect(authHist.status).toBe(200);
     const histJson = (await authHist.json()) as {
       movimentacoes: Array<{
+        aluno_id: number;
         tag_uid: string;
         acao: string;
         mensagem: string;
@@ -589,8 +591,9 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
     };
     expect(histJson.movimentacoes.length).toBeGreaterThanOrEqual(2);
     expect(histJson.movimentacoes[0].tag_uid).toBe(createdTagUid);
+    expect(histJson.movimentacoes[0].aluno_id).toBeGreaterThan(0);
     expect(histJson.movimentacoes[0].mensagem).toContain(
-      `Tag ${createdTagUid}`,
+      `Aluno #${histJson.movimentacoes[0].aluno_id}`,
     );
   });
 
@@ -623,6 +626,7 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
     const rows = XLSX.utils.sheet_to_json<Record<string, string>>(sheet);
 
     expect(rows.length).toBe(2);
+    expect(rows[0]["ID do Aluno"]).toMatch(/^#\d+$/);
     expect(rows[0]["Tag UID"]).toBe(createdTagUid);
     expect(rows[0].Evento).toBe("Saída para o almoço");
     expect(rows[1].Evento).toBe("Retorno para a escola");
@@ -631,6 +635,7 @@ describe("Integração das rotas da API com schema oficial Turso", () => {
     const summaryRows =
       XLSX.utils.sheet_to_json<Record<string, string | number>>(summarySheet);
     expect(summaryRows).toHaveLength(1);
+    expect(summaryRows[0]["ID do Aluno"]).toMatch(/^#\d+$/);
     expect(summaryRows[0]["Tag UID"]).toBe(createdTagUid);
     expect(summaryRows[0].Saídas).toBe(1);
     expect(summaryRows[0].Retornos).toBe(1);

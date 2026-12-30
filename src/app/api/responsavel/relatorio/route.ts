@@ -58,6 +58,7 @@ export async function GET(request: NextRequest) {
 
     const sheetRows = dias.map((dia) => ({
       data: dia.data_br,
+      aluno_id: `#${alunoId}`,
       tag_uid: resolvedTagUid,
       saida: dia.saida_almoco ?? "Sem registro",
       retorno: dia.retorno_tarde ?? "Sem registro",
@@ -70,6 +71,7 @@ export async function GET(request: NextRequest) {
         theme: "red",
         columns: [
           { header: "Data", key: "data", width: 15, align: "center" },
+          { header: "ID do Aluno", key: "aluno_id", width: 15, align: "center" },
           { header: "Tag UID", key: "tag_uid", width: 18, align: "center" },
           {
             header: "Saída (Almoço)",

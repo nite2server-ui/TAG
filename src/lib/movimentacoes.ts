@@ -12,6 +12,7 @@ export interface DailyMovementRow {
 
 export interface LiveMovementItem {
   id: number;
+  aluno_id: number;
   tag_uid: string;
   data_registro: string;
   hora_registro: string;
@@ -24,6 +25,7 @@ export interface LiveMovementItem {
 }
 
 export interface TagSummaryItem {
+  alunoId: number;
   tagUid: string;
   saidas: number;
   retornos: number;
@@ -107,6 +109,7 @@ export function groupDailyMovements(
 
 export function buildTagSummaryRows(
   rows: Array<{
+    aluno_id?: number;
     tag_uid: string;
     data_registro: string;
     tipo_evento: string;
@@ -115,6 +118,7 @@ export function buildTagSummaryRows(
   const byTag = new Map<
     string,
     {
+      alunoId: number;
       saidas: number;
       retornos: number;
       byDay: Map<string, { saidas: number; retornos: number }>;
@@ -124,6 +128,7 @@ export function buildTagSummaryRows(
   for (const row of rows) {
     const tag = row.tag_uid;
     const entry = byTag.get(tag) ?? {
+      alunoId: row.aluno_id ?? 0,
       saidas: 0,
       retornos: 0,
       byDay: new Map(),
@@ -155,6 +160,7 @@ export function buildTagSummaryRows(
         .map(formatDateBr);
 
       return {
+        alunoId: stats.alunoId,
         tagUid,
         saidas: stats.saidas,
         retornos: stats.retornos,
@@ -201,6 +207,7 @@ export async function fetchRecentMovements(
     sql: `
       SELECT
         r.id,
+        r.aluno_id,
         a.tag_uid,
         r.data_registro,
         r.hora_registro,
@@ -217,6 +224,7 @@ export async function fetchRecentMovements(
   });
 
   return result.rows.map((row) => {
+    const alunoId = Number(row.aluno_id);
     const tagUid = String(row.tag_uid);
     const horaRegistro = String(row.hora_registro);
     const horaFormatada = formatTimeHHMM(horaRegistro) ?? horaRegistro;
@@ -228,6 +236,7 @@ export async function fetchRecentMovements(
 
     return {
       id: Number(row.id),
+      aluno_id: alunoId,
       tag_uid: tagUid,
       data_registro: String(row.data_registro),
       hora_registro: horaRegistro,
@@ -235,7 +244,7 @@ export async function fetchRecentMovements(
       tipo_evento: tipoEvento,
       acao,
       estacao_id: String(row.estacao_id),
-      mensagem: `Tag ${tagUid} ${acao} às ${horaFormatada}`,
+      mensagem: `Aluno #${alunoId} ${acao} às ${horaFormatada}`,
       criado_em_utc: String(row.criado_em_utc),
     };
   });
