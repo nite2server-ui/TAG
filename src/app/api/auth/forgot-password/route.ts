@@ -7,20 +7,32 @@ import { isValidEmailFormat, normalizeEmail } from "@/lib/validators";
 const GENERIC_SUCCESS_MESSAGE =
   "Se o e-mail estiver cadastrado, enviaremos um link de redefinição.";
 
-function buildResetEmailHtml(resetLink: string, apelido: string): string {
+function buildResetEmailHtml(
+  resetLink: string,
+  apelido: string,
+  frontendUrl: string,
+): string {
+  const logoUrl = `${frontendUrl}/tag-logo.jpeg`;
+
   return `
-    <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #18181b;">
-      <h2 style="color: #169b42; margin-bottom: 12px;">TAG — Redefinição de Senha</h2>
-      <p>Olá, <strong>@${apelido}</strong>.</p>
-      <p>Recebemos uma solicitação para redefinir a senha da sua conta administrativa no sistema <strong>TAG</strong>.</p>
-      <p style="margin: 24px 0;">
-        <a href="${resetLink}" style="display: inline-block; background-color: #ffd000; color: #09090b; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 8px;">
-          Redefinir minha senha
-        </a>
-      </p>
-      <p style="font-size: 13px; color: #52525b;">
-        Este link é válido por tempo limitado e funciona apenas uma vez. Se você não solicitou esta alteração, ignore este e-mail.
-      </p>
+    <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; border: 1px solid #e4e4e7; border-radius: 16px; overflow: hidden; background-color: #ffffff; color: #18181b;">
+      <div style="background-color: #000000; padding: 20px 24px; text-align: center;">
+        <img src="${logoUrl}" alt="TAG — Tecnologia de Acesso e Gestão" width="72" height="72" style="border-radius: 50%; object-fit: cover; display: inline-block;" />
+        <p style="margin: 10px 0 0; font-size: 13px; color: #d4d4d8;">Tecnologia de Acesso e Gestão · NITE²</p>
+      </div>
+      <div style="padding: 24px;">
+        <h2 style="color: #169b42; margin: 0 0 12px;">Redefinição de Senha</h2>
+        <p>Olá, <strong>@${apelido}</strong>.</p>
+        <p>Recebemos uma solicitação para redefinir a senha da sua conta administrativa no sistema <strong>TAG</strong>.</p>
+        <p style="margin: 24px 0; text-align: center;">
+          <a href="${resetLink}" style="display: inline-block; background-color: #ffd000; color: #09090b; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 8px;">
+            Redefinir minha senha
+          </a>
+        </p>
+        <p style="font-size: 13px; color: #52525b; margin-bottom: 0;">
+          Este link é válido por tempo limitado e funciona apenas uma vez. Se você não solicitou esta alteração, ignore este e-mail.
+        </p>
+      </div>
     </div>
   `;
 }
@@ -112,7 +124,11 @@ export async function POST(request: NextRequest) {
         from,
         to: [String(admin.email)],
         subject: "TAG — Redefinição de senha administrativa",
-        html: buildResetEmailHtml(resetLink, String(admin.apelido)),
+        html: buildResetEmailHtml(
+          resetLink,
+          String(admin.apelido),
+          frontendUrl,
+        ),
       }),
     });
 
