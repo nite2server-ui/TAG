@@ -75,16 +75,16 @@ A interface segue a identidade oficial definida em [`NewProject/tag tecnologia d
 - Autenticação segura com **e-mail/apelido + senha** (`bcryptjs`) e sessão via **JWT em cookie `HttpOnly`**.
 - Solicitação de nova conta administrativa (criada sempre como `ADMIN` / `PENDENTE`, bloqueada até aprovação).
 - **Recuperação de senha** (`/reset-password`) com envio de link temporário de uso único via **Resend**, validação por fingerprint da senha atual, rate limiting e resposta genérica contra enumeração de e-mails.
-- **Histórico em tempo real** com atualização automática a cada **5 segundos** enquanto a aba está visível.
-- **Relatórios `.xlsx` estilizados** com **ExcelJS**, com filtro por mês e divisão fixa de semanas (`Semana 1` a `Semana 5` ou `Todas`), contendo duas abas:
+- **Histórico em tempo real** com atualização automática a cada **5 segundos**, exibindo `Aluno #<id>` e o horário da passagem.
+- **Relatórios `.xlsx` estilizados** com **ExcelJS**, com filtro por mês e divisão fixa de semanas (`Semana 1` a `Semana 5` ou `Todas`), contendo `ID do Aluno` (`#<id>`) e `Tag UID` em duas abas:
   - `Frequencia`: movimentações detalhadas com destaque visual por tipo de evento.
   - `Resumo por Tag`: consolidado de saídas, retornos, quantidade de dias sem retorno e **colunas dinâmicas** com as datas exatas sem retorno.
-- Cadastro e consulta de tags de alunos (`/api/admin/alunos`).
+- Lista de **Alunos Cadastrados** (somente leitura) acessível também para contas `ADMIN` comuns, e cadastro de tags em `/api/admin/alunos`.
 
 ### Gestão Exclusiva do Administrador Principal (`ADMIN_PRINCIPAL`)
 
 - Fila de aprovação e recusa de novas contas administrativas (`/api/admin/aprovacoes`).
-- Gestão completa de usuários por tipo (`ADMIN_PRINCIPAL`, `ADMIN`, `ALUNO`) em `/api/admin/usuarios`: listagem com contadores, cadastro direto e ativação/desativação de contas e tags (com bloqueio imediato de sessão para contas desativadas ou não aprovadas).
+- Gestão completa de usuários por tipo (`ADMIN_PRINCIPAL`, `ADMIN`, `ALUNO`) em `/api/admin/usuarios`: listagem com contadores (`ID #<id>` + `Tag <tag_uid>`), cadastro direto, ativação/desativação e **exclusão** de contas e tags (com bloqueio imediato de sessão e proteção contra autoexclusão).
 
 ### Integração IoT (`POST /api/ponto`)
 
@@ -160,7 +160,7 @@ flowchart LR
 | `/api/admin/relatorio`       | `GET`                  | Sessão Admin            | Gera e baixa o relatório `.xlsx` mensal/semanal (`Frequencia` + `Resumo por Tag`) |
 | `/api/admin/alunos`          | `GET`, `POST`          | Sessão Admin            | Lista e cadastra tags ativas de alunos (`tag_uid`)                                |
 | `/api/admin/aprovacoes`      | `GET`, `PATCH`         | `ADMIN_PRINCIPAL`       | Lista e aprova/recusa solicitações pendentes de administradores                   |
-| `/api/admin/usuarios`        | `GET`, `POST`, `PATCH` | `ADMIN_PRINCIPAL`       | Lista com filtros/contagens, cria usuários/tags e ativa/desativa contas           |
+| `/api/admin/usuarios` | `GET`, `POST`, `PATCH`, `DELETE` | `ADMIN_PRINCIPAL` | Lista com filtros/contagens, cria, ativa/desativa e exclui usuários/tags |
 
 ---
 
@@ -266,6 +266,7 @@ Projeto desenvolvido no âmbito do **NITE²** para a **ETE Deputado Afonso Ferra
 
 ## Histórico de Modificações
 
+- **2026-12-30:** Identificação principal de alunos por `ID #<id>` no histórico em tempo real, na lista de usuários e nas planilhas `.xlsx` (administrativa e individual); lista de alunos cadastrados para `ADMIN` comum; exclusão de usuários (`DELETE /api/admin/usuarios`) pelo `ADMIN_PRINCIPAL`; e padronização visual dos botões e textos do painel.
 - **2026-12-29:** Reescrita completa do `README.md` como cartão de visita do projeto (identidade visual, diagrama de arquitetura, stack detalhada, tabela de APIs, variáveis atuais, link de produção e créditos).
 - **2026-12-16:** Fluxo completo de recuperação de senha administrativa (`forgot-password`, `reset-password`, página `/reset-password`, integração com Resend, rate limiting e novos testes).
 - **2026-12-15:** Alinhamento do schema em `db/schema.sql` (aluno apenas com `tag_uid`), gestão de usuários por tipo e ativação/desativação pelo `ADMIN_PRINCIPAL`, histórico em tempo real no painel, planilha individual por `tag_uid` e relatórios `.xlsx` estilizados com `exceljs` (aba `Resumo por Tag` com colunas dinâmicas).
