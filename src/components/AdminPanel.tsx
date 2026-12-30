@@ -732,6 +732,73 @@ export function AdminPanel({
         </section>
       ) : null}
 
+      {/* Bloco para ADMIN comum: Lista de Alunos Cadastrados (somente leitura) */}
+      {admin.papel !== "ADMIN_PRINCIPAL" ? (
+        <section
+          aria-labelledby="titulo-alunos-admin"
+          className="w-full space-y-4 rounded-3xl bg-[#169b42] p-6 shadow-2xl sm:p-8"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Users className="h-6 w-6 text-[#ffd000]" />
+              <h2
+                id="titulo-alunos-admin"
+                className="text-xl font-bold text-white sm:text-2xl"
+              >
+                Alunos Cadastrados
+              </h2>
+            </div>
+            <span className="rounded-full bg-black/25 px-3 py-1 text-xs font-semibold text-white">
+              Total: {alunos.length}
+            </span>
+          </div>
+
+          <div className="tag-scroll max-h-80 overflow-x-auto overflow-y-auto rounded-2xl border border-black/10 bg-white text-zinc-900 shadow-inner">
+            {alunos.length === 0 ? (
+              <p className="px-4 py-8 text-center text-sm font-medium text-zinc-500">
+                Nenhum aluno cadastrado até o momento.
+              </p>
+            ) : (
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="sticky top-0 z-10 border-b-2 border-[#169b42]/25 bg-[#e8f7ee] text-[11px] font-bold uppercase tracking-wider text-[#0f6e2e]">
+                  <tr>
+                    <th className="px-4 py-3">ID</th>
+                    <th className="px-4 py-3">Tag UID</th>
+                    <th className="px-4 py-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-200/80">
+                  {alunos.map((aluno) => (
+                    <tr
+                      key={`aluno-view-${aluno.id}`}
+                      className="odd:bg-white even:bg-emerald-50/35 transition-colors hover:bg-emerald-50/80"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3 font-bold text-zinc-900">
+                        ID #{aluno.id}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-zinc-700">
+                        Tag {aluno.tag_uid}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            aluno.ativo
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-zinc-200 text-zinc-700"
+                          }`}
+                        >
+                          {aluno.ativo ? "ATIVO" : "INATIVO"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
+      ) : null}
+
       {/* Bloco Exclusivo do ADMIN_PRINCIPAL: Cadastro e Gestão de Usuários por Tipo */}
       {admin.papel === "ADMIN_PRINCIPAL" ? (
         <section
